@@ -1,0 +1,121 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import silhouette_score
+
+# Seed dari 4 digit terakhir NIM
+NIM = "241011403335"
+SEED = int(NIM[-4:])  # 3335
+np.random.seed(SEED)
+
+print(f"NIM  : {NIM}")
+print(f"SEED : {SEED}")
+
+# 1. Load & Eksplorasi Dataset Smartphone
+df = pd.read_csv('smartphone_data.csv')
+print('Shape:', df.shape)
+print('Missing values:\n', df.isnull().sum())
+print(df.head())
+print(df.describe().round(2))
+
+# 2. Normalisasi Data & K-Means Clustering
+features = ['Harga', 'RAM', 'Storage', 'Kamera', 'Baterai', 'Berat', 'Layar']
+X = df[features].copy()
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# Evaluasi Elbow Method & Silhouette Score
+inertias = []
+sil_scores = []
+K_range = range(2, 8)
+
+for k in K_range:
+    km = KMeans(n_clusters=k, random_state=SEED, n_init=10)
+    labels = km.fit_predict(X_scaled)
+    inertias.append(km.inertia_)
+    sil_scores.append(silhouette_score(X_scaled, labels))
+
+fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+ax[0].plot(list(K_range), inertias, marker='o')
+ax[0].set_title('Elbow Method (Inertia)')
+ax[0].set_xlabel('Jumlah Cluster (k)')
+ax[0].set_ylabel('Inertia')
+
+ax[1].plot(list(K_range), sil_scores, marker='s', color='orange')
+ax[1].set_title('Silhouette Score')
+ax[1].set_xlabel('Jumlah Cluster (k)')
+ax[1].set_ylabel('Score')
+
+plt.tight_layout()
+plt.show()
+
+# Clustering final (k = 3)
+k_opt = 3
+kmeans = KMeans(n_clusters=k_opt, random_state=SEED, n_init=10)
+df['Cluster'] = kmeans.fit_predict(X_scaled)
+
+print(f"Silhouette Score (k={k_opt}): {silhouette_score(X_scaled, df['Cluster']):.4f}")
+print("\nJumlah data per Cluster:")
+print(df['Cluster'].value_counts().sort_index())
+
+print("\nRata-rata spesifikasi per Cluster:")
+print(df.groupby('Cluster')[features].mean().round(2))
+
+# 3. Principal Component Analysis (PCA)
+pca = PCA(n_components=2, random_state=SEED)
+X_pca = pca.fit_transform(X_scaled)
+
+df['PCA1'] = X_pca[:, 0]
+df['PCA2'] = X_pca[:, 1]
+
+print("Explained Variance Ratio:", np.round(pca.explained_variance_ratio_, 4))
+print(f"Total Explained Variance: {pca.explained_variance_ratio_.sum()*100:.2f}%")
+
+plt.figure(figsize=(8, 6))
+sns.scatterplot(data=df, x='PCA1', y='PCA2', hue='Cluster', palette='viridis', s=80, alpha=0.85)
+plt.title(f'Visualisasi K-Means Clustering Smartphone (PCA 2D) - NIM {NIM}')
+plt.xlabel(f'PC1 ({pca.explained_variance_ratio_[0]*100:.1f}%)')
+plt.ylabel(f'PC2 ({pca.explained_variance_ratio_[1]*100:.1f}%)')
+plt.legend(title='Cluster')
+plt.grid(True, linestyle='--', alpha=0.5)
+plt.show()
+
+# 4. Q-Learning Sederhana (Rekomendasi Strategi / Grid Environment)
+n_states = 4
+n_actions = 2  # 0 = turun/bertahan, 1 = naik kelas
+Q = np.zeros((n_states, n_actions))
+
+alpha = 0.1      # learning rate
+gamma = 0.9      # discount factor
+epsilon = 0.2    # exploration rate
+episodes = 500
+
+def step(state, action):
+    if action == 1:
+        next_state = min(state + 1, n_states - 1)
+    else:
+        next_state = max(state - 1, 0)
+    reward = 10 if next_state == n_states - 1 else -1
+    done = next_state == n_states - 1
+    return next_state, reward, done
+
+for ep in range(episodes):
+    state = 0
+    done = False
+    while not done:
+        if np.random.rand() < epsilon:
+            action = np.random.randint(n_actions)
+        else:
+            action = np.argmax(Q[state])
+        next_state, reward, done = step(state, action)
+        Q[state, action] += alpha * (reward + gamma * np.max(Q[next_state]) - Q[state, action])
+        state = next_state
+
+print("\nQ-Table Hasil Training:")
+print(pd.DataFrame(Q.round(3), columns=['Aksi 0 (Bertahan/Turun)', 'Aksi 1 (Naik)'],
+                   index=[f'State {i}' for i in range(n_states)]))
